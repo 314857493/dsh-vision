@@ -8,7 +8,7 @@
 
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,6 +26,58 @@ if (!supportedReleases.has(release)) {
   throw new Error(`expected one supported DSH release, got ${JSON.stringify(release)}`)
 }
 
+// DSH prereleases declare caret/tilde ranges on the shared Cordis packages.
+// Newer Cordis releases can remove exports that an old DSH still imports
+// (for example, DSH 0.1.2-rc.1's dsh-agent-presets imports `entryListSchema`
+// from @deepseek-ai/cordis-plugin-include, which 1.0.8+ no longer exports).
+// Pin each release's shared packages to the versions it shipped with so the
+// acceptance run tests the plugin against an exact, reproducible DSH tree.
+const releaseDependencyPins = {
+  '0.1.0-rc.8': {
+    '@deepseek-ai/cordis': '4.0.1',
+    '@deepseek-ai/cordis-plugin-hmr': '1.0.16',
+    '@deepseek-ai/cordis-plugin-timer': '1.1.3',
+    '@deepseek-ai/cordis-plugin-loader': '1.0.2',
+    '@deepseek-ai/cordis-plugin-include': '1.0.6',
+  },
+  '0.1.1-rc.1': {
+    '@deepseek-ai/cordis': '4.0.1',
+    '@deepseek-ai/cordis-plugin-hmr': '1.0.16',
+    '@deepseek-ai/cordis-plugin-timer': '1.1.3',
+    '@deepseek-ai/cordis-plugin-loader': '1.0.2',
+    '@deepseek-ai/cordis-plugin-include': '1.0.6',
+  },
+  '0.1.1-rc.2': {
+    '@deepseek-ai/cordis': '4.0.1',
+    '@deepseek-ai/cordis-plugin-hmr': '1.0.16',
+    '@deepseek-ai/cordis-plugin-timer': '1.1.3',
+    '@deepseek-ai/cordis-plugin-loader': '1.0.2',
+    '@deepseek-ai/cordis-plugin-include': '1.0.6',
+  },
+  '0.1.2-rc.1': {
+    '@deepseek-ai/cordis': '4.0.2',
+    '@deepseek-ai/schemastery': '3.18.2',
+    '@deepseek-ai/cordis-plugin-hmr': '1.0.17',
+    '@deepseek-ai/cordis-plugin-timer': '1.1.4',
+    '@deepseek-ai/cordis-plugin-loader': '1.0.3',
+    '@deepseek-ai/cordis-plugin-include': '1.0.7',
+  },
+  '0.2.1-rc.2': {
+    '@deepseek-ai/cordis': '4.0.5',
+    '@deepseek-ai/schemastery': '3.18.5',
+    '@deepseek-ai/cordis-plugin-timer': '1.1.7',
+    '@deepseek-ai/cordis-plugin-loader': '1.0.6',
+    '@deepseek-ai/cordis-plugin-include': '1.0.10',
+  },
+  '0.4.0-rc.1': {
+    '@deepseek-ai/cordis': '4.3.0',
+    '@deepseek-ai/schemastery': '3.21.0',
+    '@deepseek-ai/cordis-plugin-timer': '1.4.0',
+    '@deepseek-ai/cordis-plugin-loader': '1.3.0',
+    '@deepseek-ai/cordis-plugin-include': '1.3.0',
+  },
+}
+
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const packagePaths = [
   resolve(repositoryRoot, 'packages/vision-tool'),
@@ -33,22 +85,53 @@ const packagePaths = [
 ]
 const packageNames = ['dsh-vision-free-eyes', 'dsh-vision-proxy-route']
 const profileHome = mkdtempSync(join(tmpdir(), `dsh-vision-${release}-`))
+const runnerHome = mkdtempSync(join(tmpdir(), `dsh-vision-runner-${release}-`))
 const sharedStore = join(tmpdir(), 'dsh-vision-compat-pnpm-store')
 const sharedCache = join(tmpdir(), 'dsh-vision-compat-pnpm-cache')
-const dlxPrefix = [
-  `--config.store-dir=${sharedStore}`,
-  `--config.cache-dir=${sharedCache}`,
-  'dlx',
-  `@deepseek-ai/dsh@${release}`,
-]
 const environment = {
   ...process.env,
   DSH_HOME: profileHome,
   DSH_TELEMETRY_MODE: 'DISABLED',
 }
+const dshBin = join(
+  runnerHome,
+  'node_modules',
+  '.bin',
+  process.platform === 'win32' ? 'dsh.cmd' : 'dsh',
+)
+
+function installRunner() {
+  writeFileSync(join(runnerHome, 'package.json'), `${JSON.stringify({
+    name: 'dsh-vision-compat-runner',
+    private: true,
+    dependencies: { '@deepseek-ai/dsh': release },
+  }, null, 2)}\n`)
+  const workspaceLines = ['packages:', "  - '.'", 'overrides:']
+  for (const [name, version] of Object.entries(releaseDependencyPins[release] ?? {})) {
+    workspaceLines.push(`  '${name}': '${version}'`)
+  }
+  writeFileSync(join(runnerHome, 'pnpm-workspace.yaml'), `${workspaceLines.join('\n')}\n`)
+  const result = spawnSync('pnpm', [
+    'install',
+    `--config.store-dir=${sharedStore}`,
+    `--config.cache-dir=${sharedCache}`,
+    '--config.strict-dep-builds=false',
+    '--reporter=silent',
+  ], {
+    cwd: runnerHome,
+    env: environment,
+    encoding: 'utf8',
+    timeout: 240_000,
+  })
+  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
+  if (result.error) throw result.error
+  if (result.status !== 0) {
+    throw new Error(`DSH ${release} runner install failed:\n${output}`)
+  }
+}
 
 function runDsh(args, options = {}) {
-  const result = spawnSync('pnpm', [...dlxPrefix, ...args], {
+  const result = spawnSync(dshBin, args, {
     cwd: repositoryRoot,
     env: environment,
     encoding: 'utf8',
@@ -64,8 +147,7 @@ function runDsh(args, options = {}) {
 
 async function startWebProfile() {
   await new Promise((resolveReady, rejectReady) => {
-    const child = spawn('pnpm', [
-      ...dlxPrefix,
+    const child = spawn(dshBin, [
       'web',
       '--no-open',
       '--port',
@@ -129,6 +211,7 @@ function assertManifestContract() {
 
 try {
   assertManifestContract()
+  installRunner()
 
   // The first command initializes a disposable web profile and pins its own
   // pnpm store/cache to temporary paths before any package installation.
@@ -152,4 +235,5 @@ try {
   console.log(`OK: DSH ${release} disposable profile install/start/uninstall`)
 } finally {
   rmSync(profileHome, { recursive: true, force: true })
+  rmSync(runnerHome, { recursive: true, force: true })
 }

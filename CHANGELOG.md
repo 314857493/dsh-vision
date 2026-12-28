@@ -9,6 +9,7 @@
 - 测试：新增 DSH 0.4 契约用例（`prepareCall` 内层代际绑定、图像定价/投影委派）与旧版适配器回退用例。
 - 发布：两个包版本提升至 `0.1.6`。
 - CI：在 GitHub Actions `dsh-compatibility` 中追加 `DSH 0.4.0-rc.1 一次性 Profile 验收`（该步骤前切换到 Node.js `24.22.3`）。
+- CI：兼容性验收改为在临时 runner 中安装 DSH，并把 Cordis 共享依赖钉到各 DSH 版本发布时的版本，避免上游依赖漂移导致旧版本（如 `0.1.2-rc.1`）误报失败。
 
 ## [dsh-vision-free-eyes@0.1.5 / dsh-vision-proxy-route@0.1.5] - 2026-10-23
 
