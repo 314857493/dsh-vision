@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+- 兼容：支持 DeepSeek Harness `0.4.0-rc.1`，将兼容范围扩展为 `>=0.1.0-rc.8 <0.5.0`，并在两个 manifest 的 `dshReleases` 中补充 `0.4.0-rc.1: compatible`。
+- 修复：`vision-route` 适配 DSH 0.4 的 adapter 契约，新增 `prepareCall`、`imageRequestPricing`、`imageRequestTarget`，并把包装路由映射回 `targetProvider`；缺少这些方法的旧版适配器继续通过 `resolveModel` + `stream` 回退。
+- 测试：新增 DSH 0.4 契约用例（`prepareCall` 内层代际绑定、图像定价/投影委派）与旧版适配器回退用例。
+- 发布：两个包版本提升至 `0.1.6`。
+- CI：在 GitHub Actions `dsh-compatibility` 中追加 `DSH 0.4.0-rc.1 一次性 Profile 验收`（该步骤前切换到 Node.js `24.22.3`）。
+
+## [dsh-vision-free-eyes@0.1.5 / dsh-vision-proxy-route@0.1.5] - 2026-10-23
+
 - 兼容：支持 DeepSeek Harness 新版本 `0.2.1-rc.2`（及 `0.2.x` 系列），将兼容范围扩展为 `>=0.1.0-rc.8 <0.3.0`。
 - 契约：在两个 npm manifest 的 `dshReleases` 中补充 `0.2.1-rc.2: compatible` 记录，并在包级测试与一次性 Profile 验收中完成覆盖。
 - 发布：两个包版本提升至 `0.1.5`。

@@ -26,7 +26,7 @@ npm: [https://www.npmjs.com/package/dsh-vision-free-eyes](https://www.npmjs.com/
 
 ## 前提
 
-- DSH `0.1.0-rc.8`、`0.1.1-rc.1`、`0.1.1-rc.2`、`0.1.2-rc.1` 或 `0.2.1-rc.2`。
+- DSH `0.1.0-rc.8`、`0.1.1-rc.1`、`0.1.1-rc.2`、`0.1.2-rc.1`、`0.2.1-rc.2` 或 `0.4.0-rc.1`（`0.4.0-rc.1` 自身要求 Node.js `^24.22.3 || >=26.13.1`）。
 - **必须**：智谱 GLM 免费 key，环境变量 `GLM_API_KEY` 或 `ZHIPU_API_KEY`
   （[open.bigmodel.cn](https://open.bigmodel.cn) 注册即得，格式 `id.secret`；Windows 也可 `setx`，插件自动读注册表）。
 - 出站 HTTPS 到 `open.bigmodel.cn`。
@@ -41,7 +41,7 @@ npm: [https://www.npmjs.com/package/dsh-vision-free-eyes](https://www.npmjs.com/
   不使用 shell 字符串，也不记录或持久化 Key。
 - 无 npm 运行依赖和安装期生命周期脚本；只新增 `dsh-vision-free-eyes` Entry ID，不写 DSH Profile
   或替换官方组件。完整边界见 [SECURITY.md](SECURITY.md)。
-- 已验证三个声明版本的一次性 Web Profile 安装、配置合成、冷启动和卸载；rollback、真实用户
+- 已验证各声明版本的一次性 Web Profile 安装、配置合成、冷启动和卸载；rollback、真实用户
   Profile、带真实 GLM Key 的端到端结果、Windows 运行和独立安全审计仍未验证。下一验收门槛是
   推送固定 Commit 后取得公开 CI 运行记录；这些低层证据不会被表述成真实 Profile 或安全审计通过。
 

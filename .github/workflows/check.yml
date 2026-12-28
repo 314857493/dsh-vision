@@ -57,3 +57,11 @@ jobs:
 
       - name: DSH 0.2.1-rc.2 一次性 Profile 验收
         run: node scripts/test-dsh-compatibility.mjs 0.2.1-rc.2
+
+      - name: 切换到 DSH 0.4 所需的 Node.js 24.22.3
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+
+      - name: DSH 0.4.0-rc.1 一次性 Profile 验收
+        run: node scripts/test-dsh-compatibility.mjs 0.4.0-rc.1

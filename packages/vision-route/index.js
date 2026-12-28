@@ -376,6 +376,22 @@ class VisionProxyAdapter {
     return this.inner.providerRetryPolicy?.(this.targetProvider)
   }
 
+  imageRequestPricing(_provider, model) {
+    return this.inner.imageRequestPricing?.(this.targetProvider, model)
+  }
+
+  imageRequestTarget(_provider, model, image) {
+    if (typeof this.inner.imageRequestTarget === 'function') {
+      return this.inner.imageRequestTarget(this.targetProvider, model, image)
+    }
+    return {
+      width: image.width,
+      height: image.height,
+      maxImageBytes: image.bytes,
+      imageTargetBytes: image.bytes,
+    }
+  }
+
   async listModels() {
     const models = await this.inner.listModels(this.targetProvider)
     return models.map(info => ({
@@ -383,6 +399,31 @@ class VisionProxyAdapter {
       provider: this.provider,
       inputModalities: ['text', 'image'],
     }))
+  }
+
+  // DSH 0.4 resolves and dispatches every call through adapter.prepareCall().
+  // Bind the inner adapter's generation to the wrapper metadata so a dynamic
+  // route cannot mix capabilities from one settings snapshot with the endpoint
+  // of another. Older DSH adapters have no prepareCall(); fall back to
+  // resolveModel() + stream(), which is what those runtimes call directly.
+  async prepareCall(_provider, model, signal) {
+    let innerCall
+    if (typeof this.inner.prepareCall === 'function') {
+      innerCall = await this.inner.prepareCall(this.targetProvider, model, signal)
+    } else {
+      innerCall = {
+        model: await this.inner.resolveModel(this.targetProvider, model, signal),
+        stream: options => this.inner.stream(options),
+      }
+    }
+    return {
+      model: {
+        ...innerCall.model,
+        provider: this.provider,
+        inputModalities: ['text', 'image'],
+      },
+      stream: options => this.streamVia(options, innerCall.stream),
+    }
   }
 
   resolveModel(_provider, model, signal) {
@@ -527,14 +568,18 @@ class VisionProxyAdapter {
     return out
   }
 
-  async *stream(options) {
+  async *streamVia(options, dispatch) {
     const messages = await this.cleanMessages(options.messages, options.signal)
     const next = {
       ...options,
       provider: this.targetProvider,
       messages,
     }
-    yield* this.inner.stream(next)
+    yield* dispatch(next)
+  }
+
+  stream(options) {
+    return this.streamVia(options, next => this.inner.stream(next))
   }
 }
 

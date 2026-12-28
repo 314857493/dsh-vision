@@ -25,7 +25,7 @@ npm: [https://www.npmjs.com/package/dsh-vision-proxy-route](https://www.npmjs.co
 
 ## 前提
 
-- DSH `0.1.0-rc.8`、`0.1.1-rc.1`、`0.1.1-rc.2`、`0.1.2-rc.1` 或 `0.2.1-rc.2`（均通过一次性 Web Profile 安装、启动与卸载验收）
+- DSH `0.1.0-rc.8`、`0.1.1-rc.1`、`0.1.1-rc.2`、`0.1.2-rc.1`、`0.2.1-rc.2` 或 `0.4.0-rc.1`（均通过一次性 Web Profile 安装、启动与卸载验收；`0.4.0-rc.1` 自身要求 Node.js `^24.22.3 || >=26.13.1`）
 - 智谱 GLM 免费 key：环境变量 `GLM_API_KEY` 或 `ZHIPU_API_KEY`（Windows 也可 `setx GLM_API_KEY "id.secret"`，插件自动读注册表）
 
 插件通过 DSH 注入的 `llm` / `attachments` 服务使用结构化 adapter 契约，不安装或直接导入
@@ -39,7 +39,7 @@ npm: [https://www.npmjs.com/package/dsh-vision-proxy-route](https://www.npmjs.co
   不使用 shell 字符串，也不记录或持久化 Key。
 - 无 npm 运行依赖和安装期生命周期脚本；只新增 `dsh-vision-proxy-route` Entry ID，不写 DSH
   Profile 或替换官方组件。完整边界见 [SECURITY.md](SECURITY.md)。
-- 已验证三个声明版本的一次性 Web Profile 安装、配置合成、冷启动和卸载；rollback、真实用户
+- 已验证各声明版本的一次性 Web Profile 安装、配置合成、冷启动和卸载；rollback、真实用户
   Profile、带真实 GLM Key 的端到端结果、Windows 运行和独立安全审计仍未验证。下一验收门槛是
   推送固定 Commit 后取得公开 CI 运行记录；这些低层证据不会被表述成真实 Profile 或安全审计通过。
 
@@ -75,5 +75,6 @@ npm: [https://www.npmjs.com/package/dsh-vision-proxy-route](https://www.npmjs.co
 | `provider` | `deepseek-vision` | 新包装路由的 ID，必须与目标不同 |
 | `displayName` | `DeepSeek + 自动识图` | 模型选择器显示名称；自定义目标时默认使用 `<targetProvider> + 自动识图` |
 
-包装路由会在模型枚举、模型解析、重试策略和流请求阶段把自身 provider 映射回 `targetProvider`，
-因此可委派给 `dsh-llm-pi-ai` 这类同时服务多个 provider 的适配器。
+包装路由会在模型枚举、模型解析、重试策略、`prepareCall`、图像定价/投影查询和流请求阶段把自身
+provider 映射回 `targetProvider`，因此可委派给 `dsh-llm-pi-ai` 这类同时服务多个 provider 的适配器；
+缺少 `prepareCall` / `imageRequest*` 的旧版适配器会回退到 `resolveModel` + `stream` 和中性图像参数。

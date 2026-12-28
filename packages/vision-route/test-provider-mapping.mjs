@@ -190,6 +190,113 @@ assert.deepEqual(calls, [
   ['resolve', 'volcengine-ark', 'deepseek-v4-flash-ga-260731'],
 ])
 
+// Older DSH adapters have no prepareCall/imageRequest* methods. Preparing a
+// call still works through resolveModel + stream, and image projection falls
+// back to the neutral dimensions/bytes of the normalized attachment.
+const legacyPrepared = await adapter.prepareCall('volcengine-ark-vision', 'deepseek-v4-flash-ga-260731')
+assert.equal(legacyPrepared.model.provider, 'volcengine-ark-vision')
+assert.deepEqual(legacyPrepared.model.inputModalities, ['text', 'image'])
+assert.equal(adapter.imageRequestPricing('volcengine-ark-vision', 'deepseek-v4-flash-ga-260731'), undefined)
+assert.deepEqual(
+  adapter.imageRequestTarget('volcengine-ark-vision', 'deepseek-v4-flash-ga-260731', { width: 10, height: 20, bytes: 30 }),
+  { width: 10, height: 20, maxImageBytes: 30, imageTargetBytes: 30 },
+)
+assert.deepEqual(
+  await Array.fromAsync(legacyPrepared.stream({
+    provider: 'volcengine-ark-vision',
+    model: 'deepseek-v4-flash-ga-260731',
+    messages: [{
+      role: 'user',
+      content: [{ type: 'image', attachment: { attachmentId: 'legacy-image', mediaType: 'image/png' } }],
+    }],
+  })),
+  [{ type: 'done' }],
+)
+assert.equal(delegatedOptions.provider, 'volcengine-ark')
+assert.match(delegatedOptions.messages[0].content[0].text, /附件服务不可用/)
+
+// DSH 0.4 dispatches every call through adapter.prepareCall(), and calls
+// imageRequestPricing/imageRequestTarget on routes declaring image input.
+// Every one of them must map the public wrapper route back to the target.
+const contractCalls = []
+let contractInnerOptions
+let contractAdapter
+const contractInner = {
+  providerRetryPolicy: () => undefined,
+  imageRequestPricing(provider, model) {
+    contractCalls.push(['pricing', provider, model])
+    return { priceImages: images => images.map(() => ({ visualTokens: 1 })) }
+  },
+  imageRequestTarget(provider, model, image) {
+    contractCalls.push(['target', provider, model])
+    return {
+      width: image.width,
+      height: image.height,
+      maxImageBytes: image.bytes,
+      imageTargetBytes: image.bytes,
+    }
+  },
+  listModels: () => [],
+  resolveModel: async (provider, model) => ({ provider, id: model, name: model, inputModalities: ['text'] }),
+  async prepareCall(provider, model) {
+    contractCalls.push(['prepare', provider, model])
+    return {
+      model: {
+        provider,
+        id: model,
+        name: 'DeepSeek V4 Flash',
+        inputModalities: ['text'],
+        context: { contextWindow: 262144 },
+      },
+      async *stream(options) {
+        contractCalls.push(['inner-stream', options.provider])
+        contractInnerOptions = options
+        yield { type: 'done' }
+      },
+    }
+  },
+  async *stream() {
+    throw new Error('wrapper must dispatch through the prepared inner generation')
+  },
+}
+apply(context(contractInner, (providers, registered) => {
+  contractAdapter = registered
+}), { targetProvider: 'volcengine-ark', provider: 'volcengine-ark-vision' })
+
+const prepared = await contractAdapter.prepareCall('volcengine-ark-vision', 'deepseek-v4-flash-ga-260731')
+assert.equal(prepared.model.provider, 'volcengine-ark-vision')
+assert.equal(prepared.model.name, 'DeepSeek V4 Flash')
+assert.deepEqual(prepared.model.context, { contextWindow: 262144 })
+assert.deepEqual(prepared.model.inputModalities, ['text', 'image'])
+assert.deepEqual(
+  await Array.fromAsync(prepared.stream({
+    provider: 'volcengine-ark-vision',
+    model: 'deepseek-v4-flash-ga-260731',
+    messages: [{
+      role: 'user',
+      content: [{ type: 'image', attachment: { attachmentId: 'prepared-image', mediaType: 'image/png' } }],
+    }],
+  })),
+  [{ type: 'done' }],
+)
+assert.equal(contractInnerOptions.provider, 'volcengine-ark')
+assert.match(contractInnerOptions.messages[0].content[0].text, /附件服务不可用/)
+assert.ok(contractAdapter.imageRequestPricing('volcengine-ark-vision', 'deepseek-v4-flash-ga-260731'))
+assert.deepEqual(
+  contractAdapter.imageRequestTarget(
+    'volcengine-ark-vision',
+    'deepseek-v4-flash-ga-260731',
+    { width: 640, height: 480, bytes: 1234 },
+  ),
+  { width: 640, height: 480, maxImageBytes: 1234, imageTargetBytes: 1234 },
+)
+assert.deepEqual(contractCalls, [
+  ['prepare', 'volcengine-ark', 'deepseek-v4-flash-ga-260731'],
+  ['inner-stream', 'volcengine-ark'],
+  ['pricing', 'volcengine-ark', 'deepseek-v4-flash-ga-260731'],
+  ['target', 'volcengine-ark', 'deepseek-v4-flash-ga-260731'],
+])
+
 // Reproduce the exported-session failure mode: GLM returns a JSON transport
 // shape for an image followed by “这是什么东西”. The delegated text must make
 // it unambiguous that this is a description of the attached image, flatten the
